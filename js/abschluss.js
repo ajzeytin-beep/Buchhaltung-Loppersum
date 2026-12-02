@@ -55,7 +55,7 @@ export function render(el, { params }) {
       </div>
     </div>
     <div class="print-head">
-      <img src="assets/logo-ov.png" alt="" onerror="this.remove()">
+      <img src="assets/logo-ov.png" alt="">
       <div><h1>Kassenbericht ${year}</h1><p>${esc(CONFIG.orgName)} · Zeitraum 01.01.${year} – 31.12.${year} · erstellt am ${dateDE(new Date().toISOString().slice(0, 10))}</p></div>
     </div>
     <div class="kpis kpis-3">

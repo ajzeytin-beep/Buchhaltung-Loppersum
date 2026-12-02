@@ -2,7 +2,6 @@
 // Die Spalten werden anhand der Überschriften erkannt, Reihenfolge und Groß-/Kleinschreibung sind egal.
 import { parseDate, parseMoney, downloadCsv } from "./util.js";
 
-const XLSX_URL = new URL("../vendor/xlsx.full.min.js", import.meta.url).href;
 
 const COLUMNS = {
   full_name: ["vollständiger name", "name, vorname", "nachname, vorname", "vor- und nachname", "mitglied"],
@@ -68,16 +67,29 @@ function drinksValue(v, defaultFee) {
   return null;
 }
 
-async function loadXlsx() {
-  if (window.XLSX) return window.XLSX;
-  await new Promise((resolve, reject) => {
-    const s = document.createElement("script");
-    s.src = XLSX_URL;
-    s.onload = resolve;
-    s.onerror = () => reject(new Error("Excel-Leser konnte nicht geladen werden."));
-    document.head.append(s);
+const MAX_SIZE = 5 * 1024 * 1024;
+const TIMEOUT_MS = 20000;
+
+// Datei im abgeschotteten Worker lesen → Tabelle als Liste von Zeilen
+function readTable(msg, transfer) {
+  return new Promise((resolve, reject) => {
+    let worker;
+    try {
+      worker = new Worker(new URL("./xlsx-worker.js", import.meta.url));
+    } catch {
+      reject(new Error("Excel-Leser konnte nicht gestartet werden."));
+      return;
+    }
+    const timer = setTimeout(() => { worker.terminate(); reject(new Error("Die Datei konnte nicht gelesen werden (Zeitüberschreitung).")); }, TIMEOUT_MS);
+    worker.onmessage = (e) => {
+      clearTimeout(timer);
+      worker.terminate();
+      if (e.data?.ok) resolve(e.data.table);
+      else reject(new Error(`Die Datei konnte nicht gelesen werden: ${e.data?.error || "unbekannter Fehler"}`));
+    };
+    worker.onerror = () => { clearTimeout(timer); worker.terminate(); reject(new Error("Excel-Leser konnte nicht geladen werden.")); };
+    worker.postMessage(msg, transfer || []);
   });
-  return window.XLSX;
 }
 
 // Liefert { rows: [Mitglied …], skipped, columns: [erkannte Felder] }
@@ -90,18 +102,16 @@ function periodValue(v, fallback) {
 
 // defaultPeriod = null: Datenbank kennt noch keinen Zeitraum (vor update-6.sql)
 export async function readMembersFile(file, defaultFee = 0, defaultPeriod = null) {
-  const XLSX = await loadXlsx();
+  if (file.size > MAX_SIZE) throw new Error("Die Datei ist zu groß (maximal 5 MB).");
   const buf = await file.arrayBuffer();
-  let wb;
+  let table;
   if (/\.csv$|\.txt$/i.test(file.name)) {
     let text = new TextDecoder("utf-8").decode(buf);
     if (text.includes("�")) text = new TextDecoder("windows-1252").decode(buf);
-    wb = XLSX.read(text.replace(/^﻿/, ""), { type: "string", raw: true, FS: detectSeparator(text) });
+    table = await readTable({ kind: "csv", text: text.replace(/^﻿/, ""), sep: detectSeparator(text) });
   } else {
-    wb = XLSX.read(buf, { type: "array", cellDates: true });
+    table = await readTable({ kind: "excel", buf }, [buf]);
   }
-  const sheet = wb.Sheets[wb.SheetNames[0]];
-  const table = XLSX.utils.sheet_to_json(sheet, { header: 1, raw: true, defval: "" });
   // Überschriftenzeile suchen (die erste Zeile mit mindestens zwei erkannten Spalten)
   let headIdx = table.findIndex((r) => Object.keys(mapHeaders(r)).length >= 2);
   if (headIdx < 0) throw new Error("Keine passenden Spaltenüberschriften gefunden. Nutze am besten die Vorlage.");

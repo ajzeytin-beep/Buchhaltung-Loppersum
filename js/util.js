@@ -199,7 +199,9 @@ export function drinksPaid(memberId, year) {
 
 export function downloadCsv(filename, rows) {
   const cell = (v) => {
-    const s = String(v ?? "");
+    let s = String(v ?? "");
+    // Schutz vor Formeln: Text, der mit = + @ beginnt, würde Excel sonst als Formel ausführen
+    if (typeof v === "string" && (/^[=+@\t\r]/.test(s) || /^-(?![\d.,\s]*$)/.test(s))) s = `'${s}`;
     return /[";\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
   };
   const csv = "﻿" + rows.map((r) => r.map(cell).join(";")).join("\r\n");

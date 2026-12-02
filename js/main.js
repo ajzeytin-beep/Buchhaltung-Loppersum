@@ -268,7 +268,7 @@ async function logout() {
 function shell(inner) {
   document.body.classList.remove("signed-in");
   view.innerHTML = `<div class="onboarding"><div class="card onboarding-card">
-    <div class="onb-logos"><img src="assets/logo-ov.png" alt="DRK OV Loppersum" class="logo" onerror="this.remove()"></div>
+    <div class="onb-logos"><img src="assets/logo-ov.png" alt="DRK OV Loppersum" class="logo"></div>
     ${inner}</div></div>`;
 }
 
