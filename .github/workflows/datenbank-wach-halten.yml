@@ -1,6 +1,6 @@
 # Hält die Supabase-Datenbank wach.
 # Kostenlose Supabase-Projekte pausieren nach 7 Tagen ohne Nutzung. Dieser Ablauf fragt die
-# Datenbank zweimal pro Woche mit einer echten (inhaltsleeren) Abfrage an, damit Buchhaltung
+# Datenbank zweimal pro Woche über die Ping-Funktion (supabase/wachhalten.sql) an, damit Buchhaltung
 # und Sani-Trainer erreichbar bleiben.
 # Ist die Datenbank trotzdem pausiert, schlägt der Lauf fehl und GitHub schickt eine E-Mail.
 # Von Hand starten: Repository → Actions → „Datenbank wach halten“ → „Run workflow“.
@@ -8,7 +8,7 @@ name: Datenbank wach halten
 
 on:
   schedule:
-    - cron: "17 5 * * 1,4" # montags und donnerstags, 05:17 UTC
+    - cron: "43 17 * * 2,6" # dienstags und samstags, 17:43 UTC (der Sani-Trainer fragt montags und donnerstags)
   workflow_dispatch:
 
 permissions:
@@ -31,8 +31,16 @@ jobs:
           echo "Adresse: $HOST → $(getent hosts "$HOST" | awk '{print $1}' | head -1 || true)"
           CODE=000
           for i in 1 2 3; do
-            CODE=$(curl -sS -o /tmp/antwort -w "%{http_code}" -m 30 \
-              -H "apikey: $KEY" "$URL/rest/v1/courses?select=code&limit=1" 2>/tmp/fehler || true)
+            # Bevorzugt: Ping-Funktion (supabase/wachhalten.sql) → erfolgreiche Abfrage, HTTP 200
+            CODE=$(curl -sS -o /tmp/antwort -w "%{http_code}" -m 30 -X POST \
+              -H "apikey: $KEY" -H "Content-Type: application/json" -d '{}' \
+              "$URL/rest/v1/rpc/wachhalten" 2>/tmp/fehler || true)
+            if [ "$CODE" = "200" ]; then echo "Datenbank ist wach, Abfrage erfolgreich (Serverzeit $(cat /tmp/antwort))."; exit 0; fi
+            if [ "$CODE" = "404" ]; then
+              echo "::warning::Die Funktion „wachhalten“ fehlt noch – bitte supabase/wachhalten.sql in Supabase ausführen. Ersatzweise wird eine Tabelle abgefragt."
+              CODE=$(curl -sS -o /tmp/antwort -w "%{http_code}" -m 30 \
+                -H "apikey: $KEY" "$URL/rest/v1/courses?select=code&limit=1" 2>/tmp/fehler || true)
+            fi
             [ -s /tmp/fehler ] && echo "Verbindungsfehler: $(cat /tmp/fehler)"
             [ "$CODE" -ge 500 ] 2>/dev/null && echo "Antwort: $(head -c 300 /tmp/antwort)"
             # Echte Abfrage auf eine Tabelle des Sani-Trainers: ohne Anmeldung erfolgreich (HTTP 200),
