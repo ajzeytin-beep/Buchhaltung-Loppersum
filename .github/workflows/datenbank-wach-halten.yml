@@ -26,10 +26,14 @@ jobs:
           # Adresse und öffentlichen Schlüssel aus der App-Einstellung lesen (kein Geheimnis)
           URL=$(grep -oP 'supabaseUrl:\s*"\K[^"]+' shared/config.js)
           KEY=$(grep -oP 'supabaseAnonKey:\s*"\K[^"]+' shared/config.js)
+          HOST=${URL#https://}
+          echo "Adresse: $HOST → $(getent hosts "$HOST" | awk '{print $1}' | head -1 || true)"
           CODE=000
           for i in 1 2 3; do
-            CODE=$(curl -s -o /dev/null -w "%{http_code}" -m 30 \
-              -H "apikey: $KEY" "$URL/rest/v1/vw_settings?select=id&limit=1" || true)
+            CODE=$(curl -sS -o /tmp/antwort -w "%{http_code}" -m 30 \
+              -H "apikey: $KEY" "$URL/rest/v1/vw_settings?select=id&limit=1" 2>/tmp/fehler || true)
+            [ -s /tmp/fehler ] && echo "Verbindungsfehler: $(cat /tmp/fehler)"
+            [ "$CODE" -ge 500 ] 2>/dev/null && echo "Antwort: $(head -c 300 /tmp/antwort)"
             # 2xx oder 4xx: Die Datenbank hat geantwortet (ohne Anmeldung gibt es bewusst keine Daten).
             if [ "$CODE" -ge 200 ] && [ "$CODE" -lt 500 ]; then
               echo "Datenbank ist wach (HTTP $CODE)."
