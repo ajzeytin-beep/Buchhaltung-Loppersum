@@ -41,6 +41,14 @@ const ROUTES = {
 /* ---------------- Start ---------------- */
 
 async function start() {
+  // Schutz gegen unsichtbares Einbetten in fremde Seiten (Clickjacking). GitHub Pages erlaubt keine
+  // eigenen Antwort-Header, und frame-ancestors wirkt im meta-Tag nicht – deshalb hier im Code.
+  if (window.top !== window.self) {
+    document.body.classList.remove("loading");
+    view.innerHTML = `<div class="card"><h2>Bitte direkt öffnen</h2><p>Die Vereinsverwaltung kann nicht in einer anderen Seite angezeigt werden.</p></div>`;
+    try { window.top.location = window.location.href; } catch { /* fremde Seite verhindert das */ }
+    return;
+  }
   const redirect = await auth.handleRedirect().catch(() => null);
   if (redirect?.error) toast(redirect.error, "error");
   if (redirect?.type === "recovery") return renderNewPassword();

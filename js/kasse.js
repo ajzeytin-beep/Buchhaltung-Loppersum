@@ -4,7 +4,7 @@ import * as api from "./api.js";
 import { ctx, data } from "./api.js";
 import * as ocr from "./ocr.js";
 import {
-  esc, money, moneyPlain, moneyInput, parseMoney, dateDE, today, yearOf, years, effect, balance, totals, nextNumber,
+  esc, money, moneyPlain, moneyInput, parseMoney, dateDE, today, addDays, closedUntil, MAX_FUTURE_DAYS, yearOf, years, effect, balance, totals, nextNumber,
   accountName, memberName, memberById, drinksSuggestion, AREAS, KINDS, CATEGORIES, downloadCsv, dialog, promptDialog, toast, busy,
 } from "./util.js";
 import { route } from "./main.js";
@@ -174,7 +174,8 @@ async function showBooking(id) {
   ];
   const canCancel = ctx.canWrite && !b.cancelled_by && !b.storno_of;
   const buttons = [{ label: "Schließen", value: null }];
-  if (ctx.canWrite) buttons.unshift({ label: b.receipt_path ? "Beleg ersetzen" : "Beleg nachreichen", value: "receipt", validate: false });
+  // Ein Beleg kann nur nachgereicht, nicht ersetzt werden (Nachvollziehbarkeit für die Kassenprüfung)
+  if (ctx.canWrite && !b.receipt_path) buttons.unshift({ label: "Beleg nachreichen", value: "receipt", validate: false });
   if (canCancel) buttons.unshift({ label: "Stornieren", cls: "btn-danger-ghost", value: "cancel", validate: false });
   const action = await dialog({
     title: `Buchung ${b.number}`,
@@ -272,8 +273,11 @@ export function renderForm(el, { params }) {
   // Getränkepauschale eines Mitglieds kassieren
   const mId = Number(params.get("mitglied"));
   const m = mId ? memberById(mId) : null;
+  let feeYear = null; // Beitragsjahr, für das die Pauschale gezahlt wird (kann vom Buchungsjahr abweichen)
+  const clientRef = api.newRef(); // gleiche Kennung bei erneutem Klick → keine Doppelbuchung
   if (m) {
     const y = Number(params.get("pauschale")) || new Date().getFullYear();
+    feeYear = y;
     const sug = drinksSuggestion(m, y);
     Object.assign(pre, {
       kind: "einnahme", area: "getraenke", category: "Getränkepauschale", member: m.id,
@@ -310,7 +314,7 @@ export function renderForm(el, { params }) {
           <div><span class="lbl">Bereich</span>${seg("area", AREAS, pre.area)}</div>
         </div>
         <div class="field-row">
-          <label>Datum<input type="date" name="date" required value="${pre.date}" max="${new Date(Date.now() + 366 * 86400000).toISOString().slice(0, 10)}"></label>
+          <label>Datum<input type="date" name="date" required value="${pre.date}" max="${addDays(today(), MAX_FUTURE_DAYS)}"${closedUntil() ? ` min="${addDays(closedUntil(), 1)}"` : ""}></label>
           <label>Betrag in €<input name="amount" inputmode="decimal" required placeholder="0,00" value="${esc(pre.amount)}"></label>
         </div>
         <div class="field-row">
@@ -455,32 +459,47 @@ export function renderForm(el, { params }) {
     if (amount == null || amount <= 0) return fail("Bitte einen gültigen Betrag eingeben, z. B. 12,50.", f.amount);
     if (f.kind.value === "umbuchung" && (!f.to.value || f.to.value === f.account.value)) return fail("Bitte ein anderes Zielkonto wählen.", f.to);
     if (ocrUsed && !f.verified.checked) return fail("Bitte bestätige, dass du die Angaben mit dem Beleg verglichen hast.", f.verified);
+    if (f.date.value > addDays(today(), MAX_FUTURE_DAYS)) return fail(`Das Datum darf höchstens ${MAX_FUTURE_DAYS} Tage in der Zukunft liegen.`, f.date);
+    if (closedUntil() && f.date.value <= closedUntil()) return fail(`Das Jahr ${closedUntil().slice(0, 4)} ist abgeschlossen. Bitte ein späteres Datum wählen.`, f.date);
     const btn = el.querySelector("#save");
+    const category = f.category.value.trim();
+    const memberId = f.member.value ? Number(f.member.value) : null;
+    // Erst buchen, dann den Beleg anhängen: Schlägt das Buchen fehl, bleibt keine Datei ohne Buchung zurück.
     const res = await busy(btn, async () => {
-      let receipt_path = null;
-      if (file) {
-        btn.textContent = "Beleg wird hochgeladen …";
-        const { blob, ext } = await prepareUpload(file);
-        receipt_path = await api.uploadReceipt(blob, ext);
-      }
       btn.textContent = "Wird gespeichert …";
       return api.addBooking({
         kind: f.kind.value, area: f.area.value, date: f.date.value, amount_cents: amount,
         account_id: Number(f.account.value), to_account_id: f.kind.value === "umbuchung" ? Number(f.to.value) : null,
-        purpose: f.purpose.value.trim(), category: f.category.value.trim(),
-        member_id: f.member.value ? Number(f.member.value) : null, receipt_path,
+        purpose: f.purpose.value.trim(), category, member_id: memberId,
+        fee_year: category === "Getränkepauschale" && memberId && feeYear ? feeYear : null,
+        client_ref: clientRef,
       });
     });
     if (!res) return;
     store.set(LAST_ACCOUNT, f.account.value);
     f.classList.remove("dirty");
     await api.reload().catch(() => {});
+    let receiptMsg = res.duplicate ? "Diese Buchung war schon gespeichert (doppelter Klick), sie wurde nicht noch einmal angelegt. " : "";
+    const saved = data.bookings.find((x) => x.id === res.id);
+    if (file && !saved?.receipt_path) {
+      btn.textContent = "Beleg wird hochgeladen …";
+      try {
+        const { blob, ext } = await prepareUpload(file);
+        await api.setReceipt(res.id, await api.uploadReceipt(blob, ext));
+        await api.reload().catch(() => {});
+        receiptMsg = "Das Foto ist gespeichert. ";
+      } catch (ex) {
+        receiptMsg = `⚠️ Die Buchung ist gespeichert, der Beleg aber nicht (${ex.message}). Bitte im Kassenbuch über „Beleg nachreichen“ anhängen. `;
+      }
+    } else if (file) {
+      receiptMsg = "Das Foto ist gespeichert. ";
+    }
     el.innerHTML = `<div class="onboarding"><div class="card onboarding-card done-card">
       ${icon("check", "icon icon-xl")}
       <h1>Gebucht</h1>
       <p>Belegnummer</p>
       <div class="big-number">${esc(res.number)}</div>
-      <p class="muted small">${file ? "Das Foto ist gespeichert. " : ""}Tipp: Die Nummer auch auf den Papierbeleg schreiben und ihn abheften.</p>
+      <p class="muted small">${esc(receiptMsg)}Tipp: Die Nummer auch auf den Papierbeleg schreiben und ihn abheften.</p>
       <div class="center-row">
         <a class="btn btn-primary" href="#/buchung?foto=1" id="again">${icon("camera")} Nächster Beleg</a>
         <a class="btn btn-secondary" href="#/kasse">Zum Kassenbuch</a>

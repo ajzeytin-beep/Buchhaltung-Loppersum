@@ -114,6 +114,9 @@ export const removeUser = (id) => rpc("vw_remove_user", { p_user: id });
 export const addBooking = (b) => rpc("vw_add_booking", { p: b });
 export const cancelBooking = (id, reason) => rpc("vw_cancel_booking", { p_id: id, p_reason: reason });
 export const setReceipt = (id, path) => rpc("vw_set_receipt", { p_id: id, p_path: path });
+export const closeYear = (year) => rpc("vw_close_year", { p_year: year });
+export const newRef = () => (crypto.randomUUID ? crypto.randomUUID()
+  : "10000000-1000-4000-8000-100000000000".replace(/[018]/g, (c) => (c ^ (crypto.getRandomValues(new Uint8Array(1))[0] & (15 >> (c / 4)))).toString(16)));
 
 /* ---------------- Gemeinsamer Datenstand ---------------- */
 

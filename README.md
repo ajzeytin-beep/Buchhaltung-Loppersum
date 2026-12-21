@@ -21,6 +21,8 @@ Die App läuft im Browser auf iPad, Handy und PC und lässt sich auf dem Startbi
   - Die Texterkennung läuft komplett auf dem Gerät. Gespeichert wird das Foto verkleinert im Supabase-Speicher.
 - **Storno statt Löschen:** Eine Gegenbuchung mit neuer Nummer, damit alles für die Kassenprüfung nachvollziehbar bleibt.
 - Filter, Suche, CSV-Export für Excel.
+- **Jahr abschließen** (nur Admin, nach Ende des Jahres): Danach sind keine Buchungen mit Datum in diesem Jahr mehr möglich, auch nicht über Umwege. Am besten erst nach der Kassenprüfung.
+- **Belege** lassen sich nachreichen, aber nicht ersetzen. Anfangsbestände sind gesperrt, sobald es Buchungen auf dem Konto gibt. Buchungsdatum höchstens 14 Tage in der Zukunft.
 - **Jahresabschluss** mit Beständen, Kategorien, allen Buchungen und Unterschriftenfeldern. Drucken oder als PDF speichern.
 
 **Mitglieder**
@@ -46,7 +48,7 @@ Die App nutzt dieselbe Supabase-Datenbank wie der [Sani-Trainer](https://github.
 
 Einrichtung (bereits erledigt, nur zur Dokumentation):
 
-1. Im Supabase **SQL Editor** `supabase/update-5.sql` und danach `supabase/update-6.sql` ausführen.
+1. Im Supabase **SQL Editor** nacheinander `supabase/update-5.sql`, `supabase/update-6.sql`, `supabase/update-8.sql` und `supabase/wachhalten.sql` ausführen. (Update 7 gehört zum Sani-Trainer.)
 2. Unter der Adresse oben registrieren oder anmelden, dann einmalig zum Admin machen:
 
    ```sql
@@ -62,6 +64,14 @@ Einrichtung (bereits erledigt, nur zur Dokumentation):
 ## Veröffentlichen (GitHub Pages)
 
 Im Repository unter **Settings → Pages** als Quelle den Branch `main` mit dem Ordner `/ (root)` wählen.
+
+## Tests
+
+Die Rechenfunktionen (Geldbeträge, Datum, Salden, Belegnummern, Getränkepauschale) sind mit Tests abgesichert. Ausführen im Repository-Ordner mit Node.js 20 oder neuer:
+
+```bash
+node --test tests/*.test.mjs
+```
 
 ## Technik
 

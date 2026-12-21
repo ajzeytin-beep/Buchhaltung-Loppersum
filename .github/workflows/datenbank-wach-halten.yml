@@ -43,8 +43,9 @@ jobs:
             fi
             [ -s /tmp/fehler ] && echo "Verbindungsfehler: $(cat /tmp/fehler)"
             [ "$CODE" -ge 500 ] 2>/dev/null && echo "Antwort: $(head -c 300 /tmp/antwort)"
-            # Echte Abfrage auf eine Tabelle des Sani-Trainers: ohne Anmeldung erfolgreich (HTTP 200),
-            # aber bewusst ohne Inhalt. 2xx oder 4xx heißt: Die Datenbank hat geantwortet.
+            # Ersatzabfrage, falls die Ping-Funktion fehlt: Die Tabelle courses antwortet ohne Anmeldung
+            # mit HTTP 401 (keine Berechtigung). Das zeigt nur, dass die Datenbank erreichbar ist, und
+            # zählt bei Supabase vermutlich nicht als Nutzung. 2xx oder 4xx: Die Datenbank hat geantwortet.
             if [ "$CODE" -ge 200 ] && [ "$CODE" -lt 500 ]; then
               echo "Datenbank ist wach (HTTP $CODE)."
               exit 0

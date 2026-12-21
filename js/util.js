@@ -40,6 +40,10 @@ export function parseMoney(str) {
 /* ---------------- Datum ---------------- */
 
 export const today = () => isoDate(new Date());
+export const addDays = (iso, n) => { const d = new Date(`${iso}T12:00:00`); d.setDate(d.getDate() + n); return isoDate(d); };
+// Letzter Tag eines abgeschlossenen Jahres (gesetzt vom Admin über „Jahr abschließen“), sonst null
+export const closedUntil = () => data.settings?.closed_until || null;
+export const MAX_FUTURE_DAYS = 14;
 export function isoDate(d) {
   const z = (n) => String(n).padStart(2, "0");
   return `${d.getFullYear()}-${z(d.getMonth() + 1)}-${z(d.getDate())}`;
@@ -188,10 +192,13 @@ export function drinksSuggestion(m, year, amount = null) {
 
 export const feeLabel = (m) => (m?.drinks_fee_cents ? `${money(m.drinks_fee_cents)} ${PERIODS[periodOf(m)]}` : "–");
 
-// Gezahlte Getränkepauschale eines Mitglieds in einem Jahr
+// Gezahlte Getränkepauschale eines Mitglieds für ein Beitragsjahr.
+// Maßgeblich ist das gespeicherte Beitragsjahr (fee_year), auch beim Storno; ältere Buchungen ohne
+// Beitragsjahr zählen für das Jahr ihres Buchungsdatums.
+export const feeYearOf = (b) => b.fee_year ?? yearOf(b.booking_date);
 export function drinksPaid(memberId, year) {
   return data.bookings
-    .filter((b) => b.member_id === memberId && b.area === "getraenke" && b.kind === "einnahme" && b.category === "Getränkepauschale" && yearOf(b.booking_date) === year)
+    .filter((b) => b.member_id === memberId && b.area === "getraenke" && b.kind === "einnahme" && b.category === "Getränkepauschale" && feeYearOf(b) === year)
     .reduce((s, b) => s + b.amount_cents, 0);
 }
 

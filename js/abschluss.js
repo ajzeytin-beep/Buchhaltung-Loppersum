@@ -1,8 +1,10 @@
 // Jahresabschluss: Bestände je Konto und Bereich, Einnahmen/Ausgaben nach Kategorien, alle Buchungen – zum Drucken
 import { CONFIG } from "../shared/config.js";
 import { icon } from "../shared/icons.js";
-import { data } from "./api.js";
-import { esc, money, moneyPlain, dateDE, yearOf, years, balance, effect, totals, accountName, memberName, memberById, AREAS, KINDS, downloadCsv } from "./util.js";
+import * as api from "./api.js";
+import { ctx, data } from "./api.js";
+import { esc, money, moneyPlain, dateDE, yearOf, years, balance, effect, totals, accountName, memberName, memberById, AREAS, KINDS, downloadCsv, closedUntil, confirmDialog, busy, toast } from "./util.js";
+import { route } from "./main.js";
 
 export function render(el, { params }) {
   const year = Number(params.get("jahr")) || new Date().getFullYear();
@@ -44,11 +46,15 @@ export function render(el, { params }) {
   const nums = data.bookings.filter((b) => b.year === year).sort((a, b) => a.seq - b.seq);
   const open = nums.length ? `Nr. ${nums[0].number} bis ${nums[nums.length - 1].number}` : "–";
   const missing = yb.filter((b) => !b.receipt_path && !b.storno_of && b.kind !== "umbuchung").length;
+  // Abgeschlossen = vom Admin gesperrt, danach keine Buchungen mehr mit Datum in diesem Jahr
+  const closed = !!closedUntil() && closedUntil() >= to;
+  const canClose = ctx.isAdmin && !closed && to < new Date().toISOString().slice(0, 10);
 
   el.innerHTML = `
     <div class="page-head head-row no-print">
-      <div><h1>Jahresabschluss</h1><p class="muted">Zum Ausdrucken oder als PDF speichern (im Druckdialog „Als PDF sichern“).</p></div>
+      <div><h1>Jahresabschluss ${closed ? `<span class="tag tag-ok">${icon("lock")} ${year} abgeschlossen</span>` : ""}</h1><p class="muted">Zum Ausdrucken oder als PDF speichern (im Druckdialog „Als PDF sichern“).</p></div>
       <div class="head-actions">
+        ${canClose ? `<button class="btn btn-secondary" id="close-year">${icon("lock")} Jahr ${year} abschließen</button>` : ""}
         <label class="inline">Jahr <select id="year">${years().map((y) => `<option ${y === year ? "selected" : ""}>${y}</option>`).join("")}</select></label>
         <button class="btn btn-primary" id="print">${icon("printer")} Drucken / PDF</button>
         <button class="btn btn-ghost" id="csv">${icon("download")} CSV</button>
@@ -56,7 +62,7 @@ export function render(el, { params }) {
     </div>
     <div class="print-head">
       <img src="assets/logo-ov.png" alt="">
-      <div><h1>Kassenbericht ${year}</h1><p>${esc(CONFIG.orgName)} · Zeitraum 01.01.${year} – 31.12.${year} · erstellt am ${dateDE(new Date().toISOString().slice(0, 10))}</p></div>
+      <div><h1>Kassenbericht ${year}</h1><p>${esc(CONFIG.orgName)} · Zeitraum 01.01.${year} – 31.12.${year} · erstellt am ${dateDE(new Date().toISOString().slice(0, 10))}${closed ? " · Jahr abgeschlossen" : " · Jahr noch nicht abgeschlossen"}</p></div>
     </div>
     <div class="kpis kpis-3">
       <div class="kpi">${icon("download")}<div><span>Einnahmen gesamt</span><strong class="good">${money(all.inc)}</strong></div></div>
@@ -83,6 +89,17 @@ export function render(el, { params }) {
 
   el.querySelector("#year").onchange = (e) => { location.hash = `#/abschluss?jahr=${e.target.value}`; };
   el.querySelector("#print").onclick = () => window.print();
+  el.querySelector("#close-year")?.addEventListener("click", async (e) => {
+    const yes = await confirmDialog(`Jahr ${year} abschließen?`,
+      `Danach kann niemand mehr Buchungen mit einem Datum in ${year} oder früher anlegen. Das lässt sich nicht rückgängig machen. Am besten erst nach der Kassenprüfung abschließen.`,
+      "Endgültig abschließen", "btn-danger-ghost");
+    if (!yes) return;
+    const ok = await busy(e.currentTarget, async () => { await api.closeYear(year); return true; });
+    if (!ok) return;
+    await api.reload();
+    toast(`Jahr ${year} ist abgeschlossen`);
+    route();
+  });
   el.querySelector("#csv").onclick = () => downloadCsv(`Kassenbericht-${year}.csv`, [
     ["Belegnummer", "Datum", "Bereich", "Art", "Konto", "Zielkonto", "Verwendungszweck", "Kategorie", "Mitglied", "Einnahme", "Ausgabe", "Storno"],
     ...yb.map((b) => [
