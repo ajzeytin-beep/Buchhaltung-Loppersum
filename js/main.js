@@ -9,6 +9,7 @@ import * as kasse from "./kasse.js";
 import * as mitglieder from "./mitglieder.js";
 import * as abschluss from "./abschluss.js";
 import * as admin from "./admin.js";
+import { startMonitoring, report } from "./monitoring.js";
 
 const view = document.getElementById("view");
 
@@ -49,6 +50,7 @@ async function start() {
     try { window.top.location = window.location.href; } catch { /* fremde Seite verhindert das */ }
     return;
   }
+  startMonitoring(); // läuft nebenher, die App wartet nicht darauf
   const redirect = await auth.handleRedirect().catch(() => null);
   if (redirect?.error) toast(redirect.error, "error");
   if (redirect?.type === "recovery") return renderNewPassword();
@@ -117,6 +119,7 @@ async function route() {
     await fn(view, { arg, params });
   } catch (e) {
     console.error(e);
+    report(e);
     view.innerHTML = `<div class="card"><h2>Fehler</h2><p class="form-error">${esc(e.message)}</p></div>`;
   }
 }

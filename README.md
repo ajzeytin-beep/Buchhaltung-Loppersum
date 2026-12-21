@@ -65,6 +65,15 @@ Einrichtung (bereits erledigt, nur zur Dokumentation):
 
 Im Repository unter **Settings → Pages** als Quelle den Branch `main` mit dem Ordner `/ (root)` wählen.
 
+## Fehlerüberwachung (Sentry)
+
+Unerwartete Fehler in der App werden an [Sentry](https://sentry.io) gemeldet, Projekt `ztn-60/buchhaltung-loppersum` im EU-Rechenzentrum (Frankfurt). So fällt ein Absturz auf, auch wenn niemand Bescheid sagt.
+
+- Gesendet werden nur technische Angaben: Fehlermeldung, Stelle im Code, Browser und Seite. Keine Bildschirmaufnahmen und keine Angaben zur angemeldeten Person. E-Mail-Adressen, IBANs und Zugangs-Token werden vor dem Versand aus allen Texten entfernt (`js/monitoring.js`).
+- Gemeldet wird nur von der echten Adresse auf `github.io`, nicht beim lokalen Testen.
+- Abschalten: in `shared/config.js` den Wert `sentryDsn` leeren.
+- Einmalig in Sentry unter **Project Settings → Client Keys / Security & Privacy → Allowed Domains** `ajzeytin-beep.github.io` eintragen. Dann nimmt Sentry Meldungen nur von dieser Adresse an.
+
 ## Tests
 
 Die Rechenfunktionen (Geldbeträge, Datum, Salden, Belegnummern, Getränkepauschale) sind mit Tests abgesichert. Ausführen im Repository-Ordner mit Node.js 20 oder neuer:
@@ -81,4 +90,4 @@ Reines HTML/CSS/JavaScript ohne Build-Schritt.
 |---|---|
 | `js/` | die App |
 | `shared/` | Anmeldung, Einstellungen (`config.js`), Symbole |
-| `vendor/` | [tesseract.js](https://github.com/naptha/tesseract.js) (Apache-2.0) für die Belegerkennung, [SheetJS](https://sheetjs.com) (Apache-2.0) für den Excel-Import |
+| `vendor/` | [tesseract.js](https://github.com/naptha/tesseract.js) (Apache-2.0) für die Belegerkennung, [SheetJS](https://sheetjs.com) (Apache-2.0) für den Excel-Import, `@sentry/browser` 11.28.0 (MIT) als eine Datei für die Fehlerüberwachung |
